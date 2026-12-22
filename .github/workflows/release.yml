@@ -84,19 +84,19 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             autoconf
             automake
             make
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-curl
-            mingw-w64-x86_64-jansson
-            mingw-w64-x86_64-gmp
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-jansson
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-pkgconf
 
       - name: Build AVX2 and SSE2 executables
         run: |
@@ -114,7 +114,7 @@ jobs:
           strip -s cpuminer.exe
           mv cpuminer.exe dist/cpuminer-sse2.exe
 
-          ldd dist/cpuminer-avx2.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | xargs -r -I{} cp -u {} dist/
+          ldd dist/cpuminer-avx2.exe | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -r -I{} cp -u {} dist/
 
       - name: Package Windows zip
         shell: pwsh
