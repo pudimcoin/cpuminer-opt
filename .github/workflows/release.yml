@@ -1,0 +1,141 @@
+name: Build and Release cpuminer-opt
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libssl-dev libgmp-dev libcurl4-openssl-dev \
+            libjansson-dev zlib1g-dev automake autoconf pkg-config
+
+      - name: Build AVX2 and SSE2 binaries
+        run: |
+          mkdir -p dist
+          chmod +x autogen.sh
+          ./autogen.sh
+          CFLAGS="-O3 -march=core-avx2 -maes -Wall" ./configure --with-curl
+          make -j "$(nproc)"
+          strip -s cpuminer
+          mv cpuminer dist/cpuminer-avx2
+
+          make clean
+          rm -f config.status
+          CFLAGS="-O3 -msse2 -Wall" ./configure --with-curl
+          make -j "$(nproc)"
+          strip -s cpuminer
+          mv cpuminer dist/cpuminer-sse2
+
+          tar -czf cpuminer-opt-linux-x64.tar.gz -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpuminer-opt-linux-x64
+          path: cpuminer-opt-linux-x64.tar.gz
+
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libssl-dev libgmp-dev libcurl4-openssl-dev \
+            libjansson-dev zlib1g-dev automake autoconf pkg-config
+
+      - name: Build ARM64 binary
+        run: |
+          mkdir -p dist
+          chmod +x autogen.sh
+          ./autogen.sh
+          CFLAGS="-O3 -march=armv8-a+crypto -Wall" ./configure --with-curl
+          make -j "$(nproc)"
+          strip -s cpuminer
+          mv cpuminer dist/cpuminer-arm64
+          tar -czf cpuminer-opt-linux-arm64.tar.gz -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpuminer-opt-linux-arm64
+          path: cpuminer-opt-linux-arm64.tar.gz
+
+  windows-x64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            autoconf
+            automake
+            make
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-curl
+            mingw-w64-x86_64-jansson
+            mingw-w64-x86_64-gmp
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-pkgconf
+
+      - name: Build AVX2 and SSE2 executables
+        run: |
+          mkdir -p dist
+          ./autogen.sh
+          CFLAGS="-O3 -march=core-avx2 -maes -Wall" ./configure --with-curl
+          make -j "$(nproc)"
+          strip -s cpuminer.exe
+          mv cpuminer.exe dist/cpuminer-avx2.exe
+
+          make clean
+          rm -f config.status
+          CFLAGS="-O3 -msse2 -Wall" ./configure --with-curl
+          make -j "$(nproc)"
+          strip -s cpuminer.exe
+          mv cpuminer.exe dist/cpuminer-sse2.exe
+
+          ldd dist/cpuminer-avx2.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | xargs -r -I{} cp -u {} dist/
+
+      - name: Package Windows zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\* -DestinationPath cpuminer-opt-windows-x64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpuminer-opt-windows-x64
+          path: cpuminer-opt-windows-x64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-x64, linux-arm64, windows-x64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

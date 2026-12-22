@@ -1,35 +1,35 @@
-#
-# Dockerfile for cpuminer-opt
-# usage: docker build -t cpuminer-opt:latest .
-# run: docker run -it --rm cpuminer-opt:latest [ARGS]
-# ex: docker run -it --rm cpuminer-opt:latest -a cryptonight -o cryptonight.eu.nicehash.com:3355 -u 1MiningDW2GKzf4VQfmp4q2XoUvR6iy6PD.worker1 -p x -t 3
-#
+FROM ubuntu:24.04 AS builder
 
-# Build
-FROM ubuntu:16.04 as builder
-
-RUN apt-get update \
-  && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    ca-certificates \
     libssl-dev \
     libgmp-dev \
     libcurl4-openssl-dev \
     libjansson-dev \
+    zlib1g-dev \
     automake \
-  && rm -rf /var/lib/apt/lists/*
+    autoconf \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
+WORKDIR /app
 COPY . /app/
-RUN cd /app/ && ./build.sh
+RUN find . -maxdepth 2 -type f \( -name '*.sh' -o -name 'configure.ac' -o -name 'Makefile.am' \) -exec sed -i 's/\r$//' {} + \
+    && chmod +x build.sh autogen.sh \
+    && ./build.sh
 
-# App
-FROM ubuntu:16.04
+FROM ubuntu:24.04
 
-RUN apt-get update \
-  && apt-get install -y \
-    libcurl3 \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libcurl4 \
     libjansson4 \
-  && rm -rf /var/lib/apt/lists/*
+    libssl3 \
+    libgmp10 \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/cpuminer .
+WORKDIR /app
+COPY --from=builder /app/cpuminer /app/cpuminer
 ENTRYPOINT ["./cpuminer"]
 CMD ["-h"]
